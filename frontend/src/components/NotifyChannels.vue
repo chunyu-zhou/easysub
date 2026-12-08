@@ -364,7 +364,9 @@ async function load() {
   const base = defaults()
   try {
     const { data } = await api.get('/api/notifications/config')
-    const got = data.config || {}
+    // GET 返回裸配置对象（无 config 包装），PUT 请求体才用 {config}。
+    // 这里同时兼容两种结构，避免接口调整后静默回退默认值。
+    const got = (data && data.config) || data || {}
     for (const k of Object.keys(base)) {
       if (got[k] && typeof got[k] === 'object') Object.assign(base[k], got[k])
       // 数组字段确保是数组，避免 v-for over null
