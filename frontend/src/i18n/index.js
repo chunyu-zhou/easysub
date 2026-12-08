@@ -118,7 +118,7 @@ const zh = {
     renewToday: '保号 / 提前续费：从今天起 +1 个周期（重新计周期）',
     renewDue: '常规循环：从原到期日 +1 个周期（不浪费已付时间）',
     renewNext: '续费后下次到期：', renewOk: '已续费，下次到期 {date}', confirm: '确认续费',
-    expiredTag: '已过期', soonTag: '即将到期', uncategorized: '未分类', dragHint: '拖动卡片可排序，拖动分类标题可调整分类顺序',
+    expiredTag: '已过期', inactiveTag: '已停用', soonTag: '即将到期', uncategorized: '未分类', dragHint: '拖动卡片可排序，拖动分类标题可调整分类顺序',
     deleteTitle: '删除订阅', deletePwdTip: '为防止误删，请输入你的登录密码以确认删除「{name}」', pwdPh: '登录密码',
     remark: '个性化备注', remarkPh: '如：家庭主力机 / 香港 CN2（会显示在卡片上）',
     ipLabel: 'IP 地址（选填）', ipv4: 'IPv4', ipv6: 'IPv6'
@@ -366,7 +366,7 @@ const en = {
     renewToday: 'Keep-alive / early: +1 cycle from today (restart the cycle)',
     renewDue: 'Regular recurring: +1 cycle from current due date (no paid time lost)',
     renewNext: 'Next due after renewal:', renewOk: 'Renewed, next due {date}', confirm: 'Confirm',
-    expiredTag: 'Expired', soonTag: 'Due soon', uncategorized: 'Uncategorized', dragHint: 'Drag cards to reorder; drag a category header to reorder categories',
+    expiredTag: 'Expired', inactiveTag: 'Inactive', soonTag: 'Due soon', uncategorized: 'Uncategorized', dragHint: 'Drag cards to reorder; drag a category header to reorder categories',
     deleteTitle: 'Delete subscription', deletePwdTip: 'To prevent mistakes, enter your login password to delete "{name}"', pwdPh: 'Login password',
     remark: 'Personal note', remarkPh: 'e.g. main box / HK CN2 (shown on card)',
     ipLabel: 'IP address (optional)', ipv4: 'IPv4', ipv6: 'IPv6'
@@ -614,7 +614,7 @@ const ru = {
     renewToday: 'Поддержание / заранее: +1 цикл от сегодня (сброс цикла)',
     renewDue: 'Обычное: +1 цикл от текущей даты продления (без потери оплаченного)',
     renewNext: 'Следующее продление:', renewOk: 'Продлено, следующее {date}', confirm: 'Подтвердить',
-    expiredTag: 'Истекло', soonTag: 'Скоро', uncategorized: 'Без категории', dragHint: 'Перетащите карточки для сортировки; заголовок категории — для порядка категорий',
+    expiredTag: 'Истекло', inactiveTag: 'Отключено', soonTag: 'Скоро', uncategorized: 'Без категории', dragHint: 'Перетащите карточки для сортировки; заголовок категории — для порядка категорий',
     deleteTitle: 'Удалить подписку', deletePwdTip: 'Во избежание ошибок введите пароль, чтобы удалить «{name}»', pwdPh: 'Пароль',
     remark: 'Заметка', remarkPh: 'напр. основной сервер / HK CN2 (на карточке)',
     ipLabel: 'IP-адрес (необязательно)', ipv4: 'IPv4', ipv6: 'IPv6'

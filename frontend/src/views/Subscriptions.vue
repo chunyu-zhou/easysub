@@ -55,7 +55,7 @@
 
       <div class="sub-grid">
         <article v-for="(s, i) in g.items" :key="s.id" class="sub-card"
-             :class="['is-' + statusOf(s), { inactive: !s.is_active, 'drop-card': dragOverSub === s.id }]"
+             :class="['is-' + statusOf(s), { inactive: !s.is_active, archived: isArchived(s), 'drop-card': dragOverSub === s.id }]"
              draggable="true"
              @dragstart.stop="onCardDragStart(g.key, s.id, $event)"
              @dragover.prevent.stop="onCardDragOver(g.key, s.id)"
@@ -67,7 +67,8 @@
               <div class="sc-name" :title="s.name">{{ s.name }}</div>
               <div class="sc-plan muted" v-if="s.plan">{{ s.plan }}</div>
             </div>
-            <span v-if="statusOf(s) === 'late'" class="tag late"><span class="i" v-html="icon('alert')"></span>{{ t('sub.expiredTag') }}</span>
+            <span v-if="isArchived(s)" class="tag off"><span class="i" v-html="icon('x')"></span>{{ t('sub.inactiveTag') }}</span>
+            <span v-else-if="statusOf(s) === 'late'" class="tag late"><span class="i" v-html="icon('alert')"></span>{{ t('sub.expiredTag') }}</span>
             <span v-else-if="statusOf(s) === 'soon'" class="tag soon"><span class="i" v-html="icon('clock')"></span>{{ t('sub.soonTag') }}</span>
             <span v-else-if="s.billing_type === 'one_time'" class="tag">{{ t('sub.oneTime') }}</span>
           </div>
@@ -403,7 +404,7 @@ import { useI18n } from 'vue-i18n'
 import api from '../api'
 import { useAuth } from '../stores/auth'
 import { icon } from '../icons'
-import { daysLeft, isImg, lifeBar, statusOf } from '../lifeline'
+import { daysLeft, isArchived, isImg, lifeBar, statusOf } from '../lifeline'
 import SubIcon from '../components/SubIcon.vue'
 import { curLabel } from '../currency'
 
@@ -568,14 +569,21 @@ function rebuild() {
   catOrder.value = order
 }
 
-// 已过期（late）的服务沉到列表末尾：过期项之间按到期时间升序（逾期最久的在前）
+// 未过期的按原拖拽顺序；已过期的沉底，其中「已停用」再排到最后。
 function sortExpiredLast(items) {
   const active = []
-  const expired = []
-  for (const s of items) (statusOf(s) === 'late' ? expired : active).push(s)
+  const late = []
+  const archived = []
+  for (const s of items) {
+    if (statusOf(s) !== 'late') active.push(s)
+    else if (isArchived(s)) archived.push(s)
+    else late.push(s)
+  }
   // next_renewal_date 为 YYYY-MM-DD，字典序即时间序
-  expired.sort((a, b) => (a.next_renewal_date || '').localeCompare(b.next_renewal_date || ''))
-  return active.concat(expired)
+  const byDate = (a, b) => (a.next_renewal_date || '').localeCompare(b.next_renewal_date || '')
+  late.sort(byDate)
+  archived.sort(byDate)
+  return active.concat(late, archived)
 }
 
 const search = ref('')
@@ -881,10 +889,14 @@ onMounted(async () => {
 .sub-card:active { cursor: grabbing; }
 .sub-card.inactive { opacity: .55; }
 .sub-card.drop-card { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
-/* 过期：整张卡转为警示色，一眼可见 */
-.sub-card.is-late { background: linear-gradient(var(--late-soft), var(--late-soft)) padding-box, var(--surface);
-  border-color: color-mix(in srgb, var(--late) 45%, var(--border)); }
-.sub-card.is-late:hover { border-color: var(--late); }
+/* 已过期（未满 1 个月）：灰底灰按钮，保留红色边框作为唯一警示信号 */
+.sub-card.is-late { background: var(--surface-2);
+  border-color: var(--late); }
+.sub-card.is-late:hover { border-color: var(--late-bar); }
+/* 已停用：过期超过 1 个月且未开启自动续费 —— 整体按禁用处理，不再强调 */
+.sub-card.archived { opacity: .55; background: var(--surface-2); border-color: var(--border); }
+.sub-card.archived:hover { transform: none; box-shadow: var(--shadow); border-color: var(--border-strong); }
+.sub-card.archived:hover :deep(.sub-icon) { transform: none; }
 .sub-card.is-soon { border-color: color-mix(in srgb, var(--soon-bar) 60%, var(--border)); }
 .sub-card.is-soon:hover { border-color: var(--soon-bar); }
 
@@ -896,7 +908,7 @@ onMounted(async () => {
 .sc-head .tag .i { width: 13px; height: 13px; }
 .sc-remark { margin: 0; padding: 7px 10px; border-radius: 8px; font-size: 13px; line-height: 1.45;
   background: var(--surface-2); color: var(--text); overflow-wrap: anywhere; }
-.is-late .sc-remark { background: color-mix(in srgb, var(--surface) 70%, transparent); }
+.is-late .sc-remark { background: var(--surface); }
 
 .sc-money { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .sc-money .amt { font-size: 26px; font-weight: 650; letter-spacing: -.025em; }
@@ -926,8 +938,12 @@ onMounted(async () => {
 
 .sc-acts { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
 .sc-acts .btn:not(.icon) { flex: 1; }
-.is-late .sc-acts { border-top-color: color-mix(in srgb, var(--late) 20%, var(--border)); }
-.is-late .renew { background: var(--late); color: #fff; }
+.is-late .sc-acts { border-top-color: var(--border); }
+.is-late .renew { background: color-mix(in srgb, var(--text-faint) 22%, var(--surface-2)); color: var(--text-soft); }
+/* 停用：按钮一并转为禁用态，不再提供「待处理」暗示 */
+.archived .renew { background: color-mix(in srgb, var(--text-faint) 16%, transparent); color: var(--text-faint); }
+.archived .sc-count .left.late { color: var(--text-faint); }
+.archived .sc-acts { border-top-color: var(--border); }
 
 /* ---------- 续费弹窗 ---------- */
 .opt { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm);

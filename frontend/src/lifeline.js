@@ -25,6 +25,26 @@ export function statusOf(s) {
   return 'ok'
 }
 
+// 过期后保留「待处理」外观的月数。超过这个时长且未开启自动续费，视为已停用。
+export const ARCHIVE_MONTHS = 1
+
+function addMonths(date, months) {
+  const day = date.getDate()
+  const t = new Date(date.getFullYear(), date.getMonth() + months, 1)
+  const lastDay = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()
+  t.setDate(Math.min(day, lastDay))
+  return t
+}
+
+// 已停用：没有开启自动续费，且过期已超过 ARCHIVE_MONTHS 个月。
+// 这类订阅不再等待用户续费，展示为禁用样式并从提醒中排除。
+export function isArchived(s) {
+  if (!s || s.auto_renew) return false
+  if (statusOf(s) !== 'late') return false
+  const due = new Date(s.next_renewal_date + 'T00:00:00')
+  return startOfToday() > addMonths(due, ARCHIVE_MONTHS)
+}
+
 // 已走过的周期比例 0..1（过期为 1）；用于周期条填充
 export function elapsed(s) {
   const st = statusOf(s)
