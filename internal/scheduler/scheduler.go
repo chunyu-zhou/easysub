@@ -55,8 +55,9 @@ func Start() {
 		}
 		add(fmt.Sprintf("%d %d * * *", minute, hour), "reminder", func() { RunReminderScan(context.Background()) })
 		add(fmt.Sprintf("%d %d * * *", minute, hour), "date-reminder", func() { RunDateReminders(context.Background()) })
-		// 自动续费顺延排在每日提醒之前（00:10），确保当天不会先按旧日期误报「已过期」。
-		add("10 0 * * *", "auto-renew", func() { RunAutoRenew(context.Background()) })
+		// 自动续费顺延每 5 分钟扫一次：开启自动续费后最迟 5 分钟即生效，
+		// 而不是等到次日。推进后的日期已 >= 今天，重复扫描是幂等的。
+		add("*/5 * * * *", "auto-renew", func() { RunAutoRenew(context.Background()) })
 		add("0 8 * * *", "digest", func() { RunWeeklyDigest(context.Background()) })
 		add("0 4 * * *", "rates", func() {
 			if db := store.DB(); db != nil {
@@ -84,7 +85,7 @@ func Start() {
 		})
 		cr.Start()
 		log.Printf("[scheduler] 定时任务已启动（提醒扫描 %02d:%02d，时区 %s）", hour, minute, config.C.TZ)
-		// 启动补偿：服务若在 00:10 之后启动，当天顺延任务会被跳过，这里补跑一次。
+		// 启动补偿：不等第一个 5 分钟窗口，起来后立刻补跑一次。
 		go func() {
 			time.Sleep(30 * time.Second)
 			if r := RunAutoRenew(context.Background()); r["renewed"] != 0 {
