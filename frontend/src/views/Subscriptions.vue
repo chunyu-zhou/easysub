@@ -910,7 +910,8 @@ onMounted(async () => {
 .sc-head .tag .i { width: 13px; height: 13px; }
 .sc-remark { margin: 0; padding: 7px 10px; border-radius: 8px; font-size: 13px; line-height: 1.45;
   background: var(--surface-2); color: var(--text); overflow-wrap: anywhere; }
-.is-late .sc-remark { background: var(--surface); }
+.is-late .sc-remark { background: color-mix(in srgb, var(--text-faint) 10%, transparent); }
+.archived .sc-remark { background: color-mix(in srgb, var(--text-faint) 14%, transparent); }
 
 .sc-money { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .sc-money .amt { font-size: 26px; font-weight: 650; letter-spacing: -.025em; }
