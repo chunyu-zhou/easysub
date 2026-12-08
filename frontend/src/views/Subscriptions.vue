@@ -569,7 +569,8 @@ function rebuild() {
   catOrder.value = order
 }
 
-// 未过期的按原拖拽顺序；已过期的沉底，其中「已停用」再排到最后。
+// 组内顺序：未过期按原拖拽顺序 → 已过期（未满 1 个月，按到期时间升序）
+// → 已停用（排在最后，同样按到期时间升序）。
 function sortExpiredLast(items) {
   const active = []
   const late = []
@@ -893,8 +894,11 @@ onMounted(async () => {
 .sub-card.is-late { background: var(--surface-2);
   border-color: var(--late); }
 .sub-card.is-late:hover { border-color: var(--late-bar); }
-/* 已停用：过期超过 1 个月且未开启自动续费 —— 整体按禁用处理，不再强调 */
-.sub-card.archived { opacity: .55; background: var(--surface-2); border-color: var(--border); }
+/* 已停用：过期超过 1 个月且未开启自动续费 —— 毛玻璃蒙层 + 内容淡化，不再强调 */
+.sub-card.archived { background: color-mix(in srgb, var(--surface) 52%, transparent);
+  backdrop-filter: blur(12px) saturate(115%); -webkit-backdrop-filter: blur(12px) saturate(115%);
+  border-color: color-mix(in srgb, var(--border) 78%, transparent); }
+.sub-card.archived > * { opacity: .6; }
 .sub-card.archived:hover { transform: none; box-shadow: var(--shadow); border-color: var(--border-strong); }
 .sub-card.archived:hover :deep(.sub-icon) { transform: none; }
 .sub-card.is-soon { border-color: color-mix(in srgb, var(--soon-bar) 60%, var(--border)); }
