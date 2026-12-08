@@ -568,6 +568,16 @@ function rebuild() {
   catOrder.value = order
 }
 
+// 已过期（late）的服务沉到列表末尾：过期项之间按到期时间升序（逾期最久的在前）
+function sortExpiredLast(items) {
+  const active = []
+  const expired = []
+  for (const s of items) (statusOf(s) === 'late' ? expired : active).push(s)
+  // next_renewal_date 为 YYYY-MM-DD，字典序即时间序
+  expired.sort((a, b) => (a.next_renewal_date || '').localeCompare(b.next_renewal_date || ''))
+  return active.concat(expired)
+}
+
 const search = ref('')
 const grouped = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -577,7 +587,7 @@ const grouped = computed(() => {
     .map((k) => {
       const meta = catMeta(k)
       const items = orderMap[k].map((id) => subs.value.find((s) => s.id === id)).filter(Boolean).filter(match)
-      return { key: k, icon: meta.icon, name: meta.name, items }
+      return { key: k, icon: meta.icon, name: meta.name, items: sortExpiredLast(items) }
     })
     .filter((g) => g.items.length)  // 搜索时隐藏空分类
 })
