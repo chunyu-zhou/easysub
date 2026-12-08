@@ -2,12 +2,36 @@ package scheduler
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"easysub/internal/config"
 	"easysub/internal/store"
 )
+
+func TestBuildRenewalBody(t *testing.T) {
+	items := []renewChange{{
+		name: "Claude", plan: "FREE", category: "🤖 AI 服务",
+		payment: "Google Play", account: "billing_account@example.com",
+		remark: "账号 owner@example.com", notes: "备用 backup@example.org\n第二行",
+		from: "2026-11-22", to: "2026-12-22", money: "0.00 JPY", cycle: cycleText("month", 1),
+	}}
+	md := buildRenewalBody(items, true)
+	for _, want := range []string{
+		"*1. Claude*（FREE）", "分类： 🤖 AI 服务", "顺延： `2026-11-22` → `2026-12-22`",
+		"金额： *0.00 JPY* · 每月", "付款： Google Play（`billing_account@example.com`）",
+		"个性化备注： 账号 `owner@example.com`", "备注： 备用 `backup@example.org`\n第二行",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("Markdown missing %q", want)
+		}
+	}
+	plain := buildRenewalBody(items, false)
+	if strings.ContainsAny(plain, "`*") || !strings.Contains(plain, "金额： 0.00 JPY · 每月") {
+		t.Errorf("unexpected plain notification: %q", plain)
+	}
+}
 
 // TestRunAutoRenew 覆盖自动续费顺延的筛选条件与幂等性。
 func TestRunAutoRenew(t *testing.T) {

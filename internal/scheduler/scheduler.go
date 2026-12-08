@@ -5,10 +5,12 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"github.com/robfig/cron/v3"
 	"gorm.io/gorm"
@@ -230,6 +232,146 @@ func RunReminderScan(ctx context.Context) map[string]any {
 	return map[string]any{"sent": sent, "failed": failed}
 }
 
+// renewChange 是一次自动顺延产生的变更，用于拼装通知正文。
+type renewChange struct {
+	name, plan, category          string
+	payment, account, paymentNote string
+	remark, notes                 string
+	from, to, money, cycle        string
+}
+
+// cycleText 把 cycle/count 转成「每月」「每 3 个月」这类描述。
+func cycleText(cycle string, count int) string {
+	unit := cycleCN[cycle]
+	if unit == "" {
+		unit = cycle
+	}
+	if count > 1 {
+		return fmt.Sprintf("每 %d %s", count, unit)
+	}
+	if cycle == "month" {
+		return "每月"
+	}
+	return "每" + unit
+}
+
+var renewalEmail = regexp.MustCompile("[A-Za-z0-9.!#$%&'*+/=?^_{|}~-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+")
+
+// renewalMarkdown 仅将邮箱标记为行内代码，其余文字按现有 Markdown 模式转义。
+func renewalMarkdown(text string) string {
+	var b strings.Builder
+	start := 0
+	for _, match := range renewalEmail.FindAllStringIndex(text, -1) {
+		b.WriteString(escapeMD(text[start:match[0]]))
+		b.WriteString("`" + text[match[0]:match[1]] + "`")
+		start = match[1]
+	}
+	b.WriteString(escapeMD(text[start:]))
+	return b.String()
+}
+
+func buildRenewalBody(items []renewChange, md bool) string {
+	var b strings.Builder
+	format := func(s string) string { return s }
+	heading, tail := "自动续费", "如实际未扣款成功，请手动修正下次续费日。"
+	if md {
+		format = renewalMarkdown
+		heading, tail = "*"+heading+"*", "_"+tail+"_"
+	}
+	fmt.Fprintf(&b, "🔁 %s · %d 项已顺延\n", heading, len(items))
+	for i, it := range items {
+		name := fmt.Sprintf("%d. %s", i+1, it.name)
+		from, to, money := it.from, it.to, it.money
+		if md {
+			// legacy Markdown 不支持嵌套，标题中含邮箱时保留邮箱的可复制格式。
+			if renewalEmail.MatchString(name) {
+				name = format(name)
+			} else {
+				name = "*" + escapeMD(name) + "*"
+			}
+			from, to = "`"+from+"`", "`"+to+"`"
+			money = "*" + escapeMD(money) + "*"
+		}
+		if it.plan != "" {
+			name += "（" + format(it.plan) + "）"
+		}
+		fmt.Fprintf(&b, "\n%s\n", name)
+		if it.category != "" {
+			fmt.Fprintf(&b, "🗂️ 分类： %s\n", format(it.category))
+		}
+		fmt.Fprintf(&b, "📅 顺延： %s → %s\n💰 金额： %s · %s\n", from, to, money, format(it.cycle))
+		if it.payment != "" {
+			payment := format(it.payment)
+			if it.account != "" {
+				payment += "（" + format(it.account) + "）"
+			}
+			if it.paymentNote != "" {
+				payment += " · " + format(it.paymentNote)
+			}
+			fmt.Fprintf(&b, "💳 付款： %s\n", payment)
+		}
+		if it.remark != "" {
+			fmt.Fprintf(&b, "🏷️ 个性化备注： %s\n", format(it.remark))
+		}
+		if it.notes != "" {
+			fmt.Fprintf(&b, "📝 备注： %s\n", format(it.notes))
+		}
+	}
+	b.WriteString("\n" + tail)
+	return b.String()
+}
+
+func renewalField(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return strings.TrimSpace(*value)
+}
+
+var renewalCardNumber = regexp.MustCompile(`^[0-9]{12,19}$`)
+
+func renewalDetails(db *gorm.DB, sub *store.Subscription, from, to store.Date) renewChange {
+	it := renewChange{
+		name: sub.Name, plan: renewalField(sub.Plan), remark: renewalField(sub.Remark),
+		from: from.String(), to: to.String(), cycle: cycleText(sub.Cycle, sub.CycleCount),
+		money: fmt.Sprintf("%.2f %s", sub.Amount, sub.Currency),
+	}
+	notes := []rune(renewalField(sub.Notes))
+	if len(notes) > 200 {
+		notes = append(notes[:200], '…')
+	}
+	it.notes = string(notes)
+	if sub.CategoryID != nil {
+		var cat store.Category
+		if db.Where("user_id = ? OR user_id IS NULL", sub.UserID).First(&cat, *sub.CategoryID).Error == nil {
+			it.category = cat.Name
+			if icon := renewalField(cat.Icon); icon != "" && !strings.HasPrefix(icon, "/") && !strings.Contains(icon, ":") {
+				it.category = icon + " " + it.category
+			}
+		}
+	}
+	if sub.PaymentMethodID != nil {
+		var pm store.PaymentMethod
+		if db.Where("user_id = ?", sub.UserID).First(&pm, *sub.PaymentMethodID).Error == nil {
+			it.payment = pm.Name
+			if sub.PaymentAccountID != nil {
+				var acc store.PaymentAccount
+				if db.Where("user_id = ? AND payment_method_id = ?", sub.UserID, pm.ID).First(&acc, *sub.PaymentAccountID).Error == nil {
+					it.account, it.paymentNote = strings.TrimSpace(acc.Account), strings.TrimSpace(acc.Note)
+				}
+			} else {
+				it.account, it.paymentNote = renewalField(pm.Account), renewalField(pm.Note)
+			}
+			// 付款卡只用末四位辨识，避免把完整卡号写入聊天记录。
+			digits := strings.NewReplacer(" ", "", "-", "").Replace(it.account)
+			if renewalCardNumber.MatchString(digits) {
+				it.account = "尾号 " + digits[len(digits)-4:]
+			}
+		}
+	}
+	return it
+}
+
 // RunAutoRenew 已开启自动续费的周期订阅，到期后按周期顺延到未来（到期直接顺延策略）。
 //
 // 顺延依据只有本地周期，不校验对方是否真的扣款成功；因此把被覆盖的到期日写入
@@ -250,8 +392,7 @@ func RunAutoRenew(ctx context.Context) map[string]any {
 		return map[string]any{"renewed": 0}
 	}
 
-	type change struct{ name, from, to string }
-	byUser := map[int][]change{}
+	byUser := map[int][]renewChange{}
 	renewed := 0
 	for i := range subs {
 		sub := &subs[i]
@@ -266,7 +407,7 @@ func RunAutoRenew(ctx context.Context) map[string]any {
 			continue
 		}
 		renewed++
-		byUser[sub.UserID] = append(byUser[sub.UserID], change{sub.Name, from.String(), next.String()})
+		byUser[sub.UserID] = append(byUser[sub.UserID], renewalDetails(db, sub, from, next))
 	}
 
 	users := newUserCache(db)
@@ -275,19 +416,29 @@ func RunAutoRenew(ctx context.Context) map[string]any {
 		if u == nil {
 			continue
 		}
-		lines := make([]string, 0, len(items))
 		for _, it := range items {
-			lines = append(lines, fmt.Sprintf("%s：%s → %s", it.name, it.from, it.to))
 			store.Log("subscription.auto_renew",
 				fmt.Sprintf("「%s」自动续费已顺延：%s → %s", it.name, it.from, it.to), u, "info")
 		}
-		title := fmt.Sprintf("自动续费：%d 项已顺延", len(items))
-		tail := "如实际未扣款成功，请手动修正下次续费日。"
-		plain := title + "\n" + strings.Join(lines, "\n") + "\n\n" + tail
-		md := "*" + escapeMD(title) + "*\n" + escapeMD(strings.Join(lines, "\n")) + "\n\n" + tail
-		results := notify.Dispatch(ctx, u, title, plain, md, "auto_renew")
-		if ok, errs := splitResults(results); len(errs) > 0 && len(ok) == 0 {
-			store.Log("notify.auto_renew", "自动续费通知发送失败："+strings.Join(errs, "; "), u, "warn")
+		for len(items) > 0 {
+			// 按整条订阅分批，避免截断 Markdown 或超过 Telegram 消息长度。
+			end := 1
+			md := buildRenewalBody(items[:end], true)
+			for end < len(items) {
+				candidate := buildRenewalBody(items[:end+1], true)
+				if len(utf16.Encode([]rune(candidate))) > 4096 {
+					break
+				}
+				end++
+				md = candidate
+			}
+			title := fmt.Sprintf("自动续费 · %d 项已顺延", end)
+			plain := buildRenewalBody(items[:end], false)
+			results := notify.Dispatch(ctx, u, title, plain, md, "auto_renew")
+			if ok, errs := splitResults(results); len(errs) > 0 && len(ok) == 0 {
+				store.Log("notify.auto_renew", "自动续费通知发送失败："+strings.Join(errs, "; "), u, "warn")
+			}
+			items = items[end:]
 		}
 	}
 	return map[string]any{"renewed": renewed}
