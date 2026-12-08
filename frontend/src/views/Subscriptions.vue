@@ -883,11 +883,11 @@ onMounted(async () => {
 .sub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(272px, 1fr)); gap: 14px; }
 .sub-card { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 18px 18px 14px;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
-  cursor: grab; transition: transform .25s var(--ease-out), box-shadow .25s var(--ease-out), border-color .2s; }
+  cursor: default; transition: transform .25s var(--ease-out), box-shadow .25s var(--ease-out), border-color .2s; }
 .sub-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); border-color: var(--border-strong); }
 .sub-card:hover :deep(.sub-icon) { transform: scale(1.06); }
 .sub-card :deep(.sub-icon) { transition: transform .3s var(--ease-out); }
-.sub-card:active { cursor: grabbing; }
+.sub-card:active { cursor: default; }
 .sub-card.inactive { opacity: .55; }
 .sub-card.drop-card { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
 /* 已过期（未满 1 个月）：灰底灰按钮，保留红色边框作为唯一警示信号 */
