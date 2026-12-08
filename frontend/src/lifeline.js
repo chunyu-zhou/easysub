@@ -58,7 +58,7 @@ export function elapsed(s) {
 // 周期条元素需要的 class 与 style
 export function lifeBar(s, i = 0) {
   return {
-    cls: ['life', statusOf(s)],
+    cls: ['life', statusOf(s), { archived: isArchived(s) }],
     style: { '--d': Math.min(i, 12) * 45 + 'ms' },
     fill: { transform: `scaleX(${elapsed(s)})` }
   }

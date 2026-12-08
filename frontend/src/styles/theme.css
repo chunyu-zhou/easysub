@@ -178,6 +178,8 @@ tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 60%, transparen
 .life.soon > i { background: var(--soon-bar); }
 .life.late > i { background: repeating-linear-gradient(-45deg, var(--late-bar) 0 6px,
   color-mix(in srgb, var(--late-bar) 78%, #000) 6px 12px); }
+/* 已停用：纯灰条，不再用斜纹暗示「仍需处理」 */
+.life.archived > i { background: var(--text-faint); }
 .life.none > i { background: var(--border-strong); }
 @keyframes life-fill { from { transform: scaleX(0); } }
 
