@@ -941,17 +941,6 @@ onMounted(async () => {
 
 .sc-acts { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
 .sc-acts .btn:not(.icon) { flex: 1; }
-/* 操作区三个按钮统一为「浅底 + 边框」；主操作（续费）靠底色与字重略作强调，
-   不再用「实心无边框 vs 描边」的落差，避免一眼看去有的有框有的没框。 */
-.sc-acts .btn { background: var(--surface); color: var(--text); border-color: var(--border); box-shadow: none; }
-.sc-acts .btn:hover { background: var(--surface-2); border-color: var(--border-strong);
-  transform: none; box-shadow: none; }
-.sc-acts .btn.renew { background: color-mix(in srgb, var(--primary) 7%, var(--surface)); font-weight: 620; }
-.sc-acts .btn.renew:hover { background: color-mix(in srgb, var(--primary) 12%, var(--surface)); }
-.sc-acts .btn.danger.ghost { color: var(--late);
-  border-color: color-mix(in srgb, var(--late) 32%, var(--border)); }
-.sc-acts .btn.danger.ghost:hover { background: var(--late-soft);
-  border-color: color-mix(in srgb, var(--late) 48%, var(--border)); }
 /* 已过期（未满 1 个月）：三个操作按钮统一为「浅底 + 边框 + 灰字」，
    避免主按钮（透明边框）与次级按钮（可见边框）在灰化后显得不齐 */
 .is-late .sc-acts { border-top-color: var(--border); }
