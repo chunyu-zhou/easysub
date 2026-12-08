@@ -894,20 +894,10 @@ onMounted(async () => {
 .sub-card.is-late { background: var(--surface-2);
   border-color: var(--late); }
 .sub-card.is-late:hover { border-color: var(--late-bar); }
-/* 已停用：过期超过 1 个月且未开启自动续费 —— 磨砂玻璃蒙层。
-   关键：backdrop-filter 放在覆盖内容之上的伪元素，模糊的是卡片自身内容；
-   若放在卡片上，模糊的只是纯色页面底，看不出效果。 */
-.sub-card.archived { background: color-mix(in srgb, var(--text-faint) 9%, transparent);
-  border-color: color-mix(in srgb, var(--text-faint) 28%, transparent);
-  box-shadow: 0 10px 28px -18px rgba(0, 0, 0, .18); }
-.sub-card.archived::after { content: ''; position: absolute; inset: 0; border-radius: inherit;
-  pointer-events: none; background: color-mix(in srgb, var(--surface) 20%, transparent);
-  backdrop-filter: blur(3px) saturate(115%); -webkit-backdrop-filter: blur(3px) saturate(115%); }
-.sub-card.archived > * { opacity: .82; }
-/* 操作按钮浮在磨砂层之上：内容可以朦胧，按钮仍需看得出是禁用态 */
-.sub-card.archived .sc-acts { position: relative; z-index: 1; opacity: 1; }
-.sub-card.archived:hover { transform: none; box-shadow: 0 10px 28px -18px rgba(0, 0, 0, .18);
-  border-color: color-mix(in srgb, var(--text-faint) 40%, transparent); }
+/* 已停用：过期超过 1 个月且未开启自动续费 —— 灰色禁用态。
+   不做模糊/半透明蒙层，保证内容随时可读；只靠灰底、灰边框、灰按钮与「已停用」标签区分。 */
+.sub-card.archived { background: var(--surface-2); border-color: var(--border); }
+.sub-card.archived:hover { transform: none; box-shadow: var(--shadow); border-color: var(--border-strong); }
 .sub-card.archived:hover :deep(.sub-icon) { transform: none; }
 .sub-card.is-soon { border-color: color-mix(in srgb, var(--soon-bar) 60%, var(--border)); }
 .sub-card.is-soon:hover { border-color: var(--soon-bar); }
@@ -950,8 +940,25 @@ onMounted(async () => {
 
 .sc-acts { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
 .sc-acts .btn:not(.icon) { flex: 1; }
+/* 操作区三个按钮统一为「浅底 + 边框」；主操作（续费）靠底色与字重略作强调，
+   不再用「实心无边框 vs 描边」的落差，避免一眼看去有的有框有的没框。 */
+.sc-acts .btn { background: var(--surface); color: var(--text); border-color: var(--border); box-shadow: none; }
+.sc-acts .btn:hover { background: var(--surface-2); border-color: var(--border-strong);
+  transform: none; box-shadow: none; }
+.sc-acts .btn.renew { background: color-mix(in srgb, var(--primary) 7%, var(--surface)); font-weight: 620; }
+.sc-acts .btn.renew:hover { background: color-mix(in srgb, var(--primary) 12%, var(--surface)); }
+.sc-acts .btn.danger.ghost { color: var(--late);
+  border-color: color-mix(in srgb, var(--late) 32%, var(--border)); }
+.sc-acts .btn.danger.ghost:hover { background: var(--late-soft);
+  border-color: color-mix(in srgb, var(--late) 48%, var(--border)); }
+/* 已过期（未满 1 个月）：三个操作按钮统一为「浅底 + 边框 + 灰字」，
+   避免主按钮（透明边框）与次级按钮（可见边框）在灰化后显得不齐 */
 .is-late .sc-acts { border-top-color: var(--border); }
-.is-late .renew { background: color-mix(in srgb, var(--text-faint) 22%, var(--surface-2)); color: var(--text-soft); }
+.is-late .sc-acts .btn { background: color-mix(in srgb, var(--text-faint) 12%, transparent);
+  color: var(--text-soft); border-color: color-mix(in srgb, var(--text-faint) 26%, transparent);
+  box-shadow: none; }
+.is-late .sc-acts .btn:hover { transform: none; box-shadow: none;
+  border-color: color-mix(in srgb, var(--text-faint) 36%, transparent); }
 /* 停用：全套操作按钮（续费 / 编辑 / 删除）统一转灰，不再提供「待处理」暗示 */
 .archived .sc-acts .btn,
 .archived .sc-acts .btn.ghost,
