@@ -36,10 +36,11 @@ function addMonths(date, months) {
   return t
 }
 
-// 已停用：没有开启自动续费，且过期已超过 ARCHIVE_MONTHS 个月。
-// 这类订阅不再等待用户续费，展示为禁用样式并从提醒中排除。
+// 已停用：手动停用，或关闭自动续费且过期超过一个月。
 export function isArchived(s) {
-  if (!s || s.auto_renew) return false
+  if (!s) return false
+  if (s.is_active === false) return true
+  if (s.auto_renew) return false
   if (statusOf(s) !== 'late') return false
   const due = new Date(s.next_renewal_date + 'T00:00:00')
   return startOfToday() > addMonths(due, ARCHIVE_MONTHS)

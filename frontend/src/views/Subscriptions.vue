@@ -40,13 +40,11 @@
     <!-- 按分类分组 -->
     <section v-for="g in grouped" :key="g.key" class="cat-group"
          :class="{ 'drop-cat': dragOverCat === g.key }"
-         draggable="true"
-         @dragstart="onCatDragStart(g.key, $event)"
          @dragover.prevent="onCatDragOver(g.key)"
-         @dragend="clearDrag"
          @drop="onCatDrop(g.key)">
       <div class="cat-head">
-        <span class="grip" v-html="icon('grip')"></span>
+        <span class="grip drag-handle" draggable="true" :title="t('sub.dragHint')"
+              @dragstart.stop="onCatDragStart(g.key, $event)" @dragend="clearDrag" v-html="icon('grip')"></span>
         <span class="cat-ico" v-if="g.icon">{{ g.icon }}</span>
         <h2 class="cat-name">{{ g.name }}</h2>
         <span class="tag num">{{ g.items.length }}</span>
@@ -55,13 +53,12 @@
 
       <div class="sub-grid">
         <article v-for="(s, i) in g.items" :key="s.id" class="sub-card"
-             :class="['is-' + statusOf(s), { inactive: !s.is_active, archived: isArchived(s), 'drop-card': dragOverSub === s.id }]"
-             draggable="true"
-             @dragstart.stop="onCardDragStart(g.key, s.id, $event)"
-             @dragover.prevent.stop="onCardDragOver(g.key, s.id)"
-             @dragend="clearDrag"
-             @drop.stop="onCardDrop(g.key, s.id)">
+             :class="['is-' + statusOf(s), { archived: isArchived(s), 'drop-card': dragOverSub === s.id }]"
+             @dragover.prevent="onCardDragOver(g.key, s.id)"
+             @drop="onCardDrop(g.key, s.id, $event)">
           <div class="sc-head">
+            <span class="grip drag-handle" draggable="true" :title="t('sub.dragHint')"
+                  @dragstart.stop="onCardDragStart(g.key, s.id, $event)" @dragend="clearDrag" v-html="icon('grip')"></span>
             <SubIcon :icon="s.icon" :name="s.name" :size="44" />
             <div class="sc-title">
               <div class="sc-name" :title="s.name">{{ s.name }}</div>
@@ -280,6 +277,8 @@
               <select v-model="form.auto_renew"><option :value="true">{{ t('sub.yes') }}</option><option :value="false">{{ t('sub.no') }}</option></select>
             </div>
           </div>
+          <p v-if="isArchived(form)" class="tag off">{{ t('sub.inactiveTag') }}</p>
+          <p v-else-if="statusOf(form) === 'late'" class="tag late">{{ t('sub.expiredTag') }}</p>
         </div>
 
         <div class="block" v-if="form.billing_type === 'recurring'">
@@ -576,9 +575,9 @@ function sortExpiredLast(items) {
   const late = []
   const archived = []
   for (const s of items) {
-    if (statusOf(s) !== 'late') active.push(s)
-    else if (isArchived(s)) archived.push(s)
-    else late.push(s)
+    if (isArchived(s)) archived.push(s)
+    else if (statusOf(s) === 'late') late.push(s)
+    else active.push(s)
   }
   // next_renewal_date 为 YYYY-MM-DD，字典序即时间序
   const byDate = (a, b) => (a.next_renewal_date || '').localeCompare(b.next_renewal_date || '')
@@ -636,8 +635,10 @@ function onCardDragStart(catKey, id, e) {
 function onCardDragOver(catKey, id) {
   if (dragCard && dragCard.catKey === catKey) dragOverSub.value = id
 }
-async function onCardDrop(catKey, id) {
-  if (!dragCard || dragCard.catKey !== catKey || dragCard.id === id) return clearDrag()
+async function onCardDrop(catKey, id, event) {
+  if (!dragCard) return
+  event.stopPropagation()
+  if (dragCard.catKey !== catKey || dragCard.id === id) return clearDrag()
   const arr = [...orderMap[catKey]]
   const from = arr.indexOf(dragCard.id)
   const to = arr.indexOf(id)
@@ -872,8 +873,10 @@ onMounted(async () => {
 .cat-group { margin-bottom: 28px; border-radius: var(--radius); outline: 2px dashed transparent; outline-offset: 6px;
   transition: outline-color .12s; }
 .cat-group.drop-cat { outline-color: var(--primary); }
-.cat-head { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; cursor: grab; }
-.cat-head .grip { width: 16px; height: 16px; display: inline-flex; color: var(--text-faint); }
+.cat-head { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
+.drag-handle { width: 16px; height: 16px; display: inline-flex; flex-shrink: 0;
+  color: var(--text-faint); cursor: default; user-select: none; }
+.drag-handle :deep(svg) { width: 100%; height: 100%; pointer-events: none; }
 .cat-ico { font-size: 18px; line-height: 1; }
 .cat-name { font-size: 17px; font-weight: 650; margin: 0; letter-spacing: -.01em; }
 .cat-line { flex: 1; height: 1px; background: var(--border); }
@@ -888,19 +891,18 @@ onMounted(async () => {
 .sub-card:hover :deep(.sub-icon) { transform: scale(1.06); }
 .sub-card :deep(.sub-icon) { transition: transform .3s var(--ease-out); }
 .sub-card:active { cursor: default; }
-.sub-card.inactive { opacity: .55; }
 .sub-card.drop-card { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
 /* 已过期（未满 1 个月）：灰底灰按钮，保留红色边框作为唯一警示信号 */
 .sub-card.is-late { background: var(--surface-2);
   border-color: var(--late); }
 .sub-card.is-late:hover { border-color: var(--late-bar); }
-/* 已停用：过期超过 1 个月且未开启自动续费 —— 灰色禁用态。
+/* 已停用：手动停用，或关闭自动续费且过期超过 1 个月。
    不做模糊/半透明蒙层，保证内容随时可读；只靠灰底、灰边框、灰按钮与「已停用」标签区分。 */
 .sub-card.archived { background: var(--surface-2); border-color: var(--border); }
 .sub-card.archived:hover { transform: none; box-shadow: var(--shadow); border-color: var(--border-strong); }
 .sub-card.archived:hover :deep(.sub-icon) { transform: none; }
-.sub-card.is-soon { border-color: color-mix(in srgb, var(--soon-bar) 60%, var(--border)); }
-.sub-card.is-soon:hover { border-color: var(--soon-bar); }
+.sub-card.is-soon:not(.archived) { border-color: color-mix(in srgb, var(--soon-bar) 60%, var(--border)); }
+.sub-card.is-soon:not(.archived):hover { border-color: var(--soon-bar); }
 
 .sc-head { display: flex; align-items: center; gap: 12px; }
 .sc-title { flex: 1; min-width: 0; }
