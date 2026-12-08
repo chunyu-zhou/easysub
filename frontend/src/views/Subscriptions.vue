@@ -894,18 +894,20 @@ onMounted(async () => {
 .sub-card.is-late { background: var(--surface-2);
   border-color: var(--late); }
 .sub-card.is-late:hover { border-color: var(--late-bar); }
-/* 已停用：过期超过 1 个月且未开启自动续费 —— 雾面玻璃蒙层 + 内容淡化，不再强调。
-   页面底色是纯色，单靠 backdrop-filter 看不出模糊，因此用半透明灰雾 + 高光内阴影
-   制造玻璃质感，同时让卡片背后的阴影与网格边缘被模糊掉。 */
-.sub-card.archived { background: color-mix(in srgb, var(--text-faint) 15%, transparent);
-  backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%);
-  border-color: color-mix(in srgb, var(--text-faint) 30%, transparent);
-  box-shadow: 0 10px 28px -18px rgba(0, 0, 0, .22),
-              inset 0 1px 0 color-mix(in srgb, #fff 46%, transparent); }
-.sub-card.archived > * { opacity: .55; }
-.sub-card.archived:hover { transform: none; box-shadow: 0 10px 28px -18px rgba(0, 0, 0, .22),
-              inset 0 1px 0 color-mix(in srgb, #fff 46%, transparent);
-  border-color: color-mix(in srgb, var(--text-faint) 42%, transparent); }
+/* 已停用：过期超过 1 个月且未开启自动续费 —— 磨砂玻璃蒙层。
+   关键：backdrop-filter 放在覆盖内容之上的伪元素，模糊的是卡片自身内容；
+   若放在卡片上，模糊的只是纯色页面底，看不出效果。 */
+.sub-card.archived { background: color-mix(in srgb, var(--text-faint) 9%, transparent);
+  border-color: color-mix(in srgb, var(--text-faint) 28%, transparent);
+  box-shadow: 0 10px 28px -18px rgba(0, 0, 0, .18); }
+.sub-card.archived::after { content: ''; position: absolute; inset: 0; border-radius: inherit;
+  pointer-events: none; background: color-mix(in srgb, var(--surface) 20%, transparent);
+  backdrop-filter: blur(3px) saturate(115%); -webkit-backdrop-filter: blur(3px) saturate(115%); }
+.sub-card.archived > * { opacity: .82; }
+/* 操作按钮浮在磨砂层之上：内容可以朦胧，按钮仍需看得出是禁用态 */
+.sub-card.archived .sc-acts { position: relative; z-index: 1; opacity: 1; }
+.sub-card.archived:hover { transform: none; box-shadow: 0 10px 28px -18px rgba(0, 0, 0, .18);
+  border-color: color-mix(in srgb, var(--text-faint) 40%, transparent); }
 .sub-card.archived:hover :deep(.sub-icon) { transform: none; }
 .sub-card.is-soon { border-color: color-mix(in srgb, var(--soon-bar) 60%, var(--border)); }
 .sub-card.is-soon:hover { border-color: var(--soon-bar); }
@@ -950,8 +952,14 @@ onMounted(async () => {
 .sc-acts .btn:not(.icon) { flex: 1; }
 .is-late .sc-acts { border-top-color: var(--border); }
 .is-late .renew { background: color-mix(in srgb, var(--text-faint) 22%, var(--surface-2)); color: var(--text-soft); }
-/* 停用：按钮一并转为禁用态，不再提供「待处理」暗示 */
-.archived .renew { background: color-mix(in srgb, var(--text-faint) 16%, transparent); color: var(--text-faint); }
+/* 停用：全套操作按钮（续费 / 编辑 / 删除）统一转灰，不再提供「待处理」暗示 */
+.archived .sc-acts .btn,
+.archived .sc-acts .btn.ghost,
+.archived .sc-acts .btn.danger.ghost { background: color-mix(in srgb, var(--text-faint) 12%, transparent);
+  color: var(--text-faint); border-color: color-mix(in srgb, var(--text-faint) 26%, transparent);
+  box-shadow: none; }
+.archived .sc-acts .btn:hover { transform: none; box-shadow: none;
+  border-color: color-mix(in srgb, var(--text-faint) 34%, transparent); }
 .archived .sc-count .left.late { color: var(--text-faint); }
 .archived .sc-acts { border-top-color: var(--border); }
 
