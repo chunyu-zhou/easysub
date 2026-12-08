@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm"
 
 	"easysub/internal/backup"
+	"easysub/internal/billing"
 	"easysub/internal/config"
 	"easysub/internal/exchange"
 	"easysub/internal/notify"
@@ -54,6 +55,8 @@ func Start() {
 		}
 		add(fmt.Sprintf("%d %d * * *", minute, hour), "reminder", func() { RunReminderScan(context.Background()) })
 		add(fmt.Sprintf("%d %d * * *", minute, hour), "date-reminder", func() { RunDateReminders(context.Background()) })
+		// 自动续费顺延排在每日提醒之前（00:10），确保当天不会先按旧日期误报「已过期」。
+		add("10 0 * * *", "auto-renew", func() { RunAutoRenew(context.Background()) })
 		add("0 8 * * *", "digest", func() { RunWeeklyDigest(context.Background()) })
 		add("0 4 * * *", "rates", func() {
 			if db := store.DB(); db != nil {
@@ -81,6 +84,13 @@ func Start() {
 		})
 		cr.Start()
 		log.Printf("[scheduler] 定时任务已启动（提醒扫描 %02d:%02d，时区 %s）", hour, minute, config.C.TZ)
+		// 启动补偿：服务若在 00:10 之后启动，当天顺延任务会被跳过，这里补跑一次。
+		go func() {
+			time.Sleep(30 * time.Second)
+			if r := RunAutoRenew(context.Background()); r["renewed"] != 0 {
+				log.Printf("[scheduler] 启动补偿：自动续费顺延 %v 项", r["renewed"])
+			}
+		}()
 	})
 }
 
@@ -217,6 +227,69 @@ func RunReminderScan(ctx context.Context) map[string]any {
 		}
 	}
 	return map[string]any{"sent": sent, "failed": failed}
+}
+
+// RunAutoRenew 已开启自动续费的周期订阅，到期后按周期顺延到未来（到期直接顺延策略）。
+//
+// 顺延依据只有本地周期，不校验对方是否真的扣款成功；因此把被覆盖的到期日写入
+// last_renewed_at 留审计痕迹，并按用户每天汇总一条通知，提示必要时手动修正。
+func RunAutoRenew(ctx context.Context) map[string]any {
+	db := store.DB()
+	if db == nil {
+		return map[string]any{"renewed": 0, "skipped": "数据库未配置"}
+	}
+	scanMu.Lock()
+	defer scanMu.Unlock()
+
+	today := store.NewDate(config.Now())
+	var subs []store.Subscription
+	db.Where("auto_renew = ? AND is_active = ? AND billing_type = ? AND next_renewal_date IS NOT NULL AND next_renewal_date < ?",
+		true, true, "recurring", today).Find(&subs)
+	if len(subs) == 0 {
+		return map[string]any{"renewed": 0}
+	}
+
+	type change struct{ name, from, to string }
+	byUser := map[int][]change{}
+	renewed := 0
+	for i := range subs {
+		sub := &subs[i]
+		from := *sub.NextRenewalDate
+		next := billing.NextRenewal(from, sub.Cycle, sub.CycleCount, today)
+		if !next.After(from.Time) {
+			continue // 周期异常（如 cycle 为空）导致无法推进时不写入，避免死循环覆盖
+		}
+		if err := db.Model(&store.Subscription{}).Where("id = ?", sub.ID).
+			Updates(map[string]any{"next_renewal_date": next, "last_renewed_at": from}).Error; err != nil {
+			log.Printf("[scheduler] 自动续费「%s」顺延失败：%v", sub.Name, err)
+			continue
+		}
+		renewed++
+		byUser[sub.UserID] = append(byUser[sub.UserID], change{sub.Name, from.String(), next.String()})
+	}
+
+	users := newUserCache(db)
+	for uid, items := range byUser {
+		u := users.get(uid)
+		if u == nil {
+			continue
+		}
+		lines := make([]string, 0, len(items))
+		for _, it := range items {
+			lines = append(lines, fmt.Sprintf("%s：%s → %s", it.name, it.from, it.to))
+			store.Log("subscription.auto_renew",
+				fmt.Sprintf("「%s」自动续费已顺延：%s → %s", it.name, it.from, it.to), u, "info")
+		}
+		title := fmt.Sprintf("自动续费：%d 项已顺延", len(items))
+		tail := "如实际未扣款成功，请手动修正下次续费日。"
+		plain := title + "\n" + strings.Join(lines, "\n") + "\n\n" + tail
+		md := "*" + escapeMD(title) + "*\n" + escapeMD(strings.Join(lines, "\n")) + "\n\n" + tail
+		results := notify.Dispatch(ctx, u, title, plain, md, "auto_renew")
+		if ok, errs := splitResults(results); len(errs) > 0 && len(ok) == 0 {
+			store.Log("notify.auto_renew", "自动续费通知发送失败："+strings.Join(errs, "; "), u, "warn")
+		}
+	}
+	return map[string]any{"renewed": renewed}
 }
 
 // RunDateReminders 试用结束 / 取消截止 / 付款卡到期提醒（哨兵 days_before：-1 / -2 / -3）。
