@@ -894,12 +894,18 @@ onMounted(async () => {
 .sub-card.is-late { background: var(--surface-2);
   border-color: var(--late); }
 .sub-card.is-late:hover { border-color: var(--late-bar); }
-/* 已停用：过期超过 1 个月且未开启自动续费 —— 毛玻璃蒙层 + 内容淡化，不再强调 */
-.sub-card.archived { background: color-mix(in srgb, var(--surface) 52%, transparent);
-  backdrop-filter: blur(12px) saturate(115%); -webkit-backdrop-filter: blur(12px) saturate(115%);
-  border-color: color-mix(in srgb, var(--border) 78%, transparent); }
-.sub-card.archived > * { opacity: .6; }
-.sub-card.archived:hover { transform: none; box-shadow: var(--shadow); border-color: var(--border-strong); }
+/* 已停用：过期超过 1 个月且未开启自动续费 —— 雾面玻璃蒙层 + 内容淡化，不再强调。
+   页面底色是纯色，单靠 backdrop-filter 看不出模糊，因此用半透明灰雾 + 高光内阴影
+   制造玻璃质感，同时让卡片背后的阴影与网格边缘被模糊掉。 */
+.sub-card.archived { background: color-mix(in srgb, var(--text-faint) 15%, transparent);
+  backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-color: color-mix(in srgb, var(--text-faint) 30%, transparent);
+  box-shadow: 0 10px 28px -18px rgba(0, 0, 0, .22),
+              inset 0 1px 0 color-mix(in srgb, #fff 46%, transparent); }
+.sub-card.archived > * { opacity: .55; }
+.sub-card.archived:hover { transform: none; box-shadow: 0 10px 28px -18px rgba(0, 0, 0, .22),
+              inset 0 1px 0 color-mix(in srgb, #fff 46%, transparent);
+  border-color: color-mix(in srgb, var(--text-faint) 42%, transparent); }
 .sub-card.archived:hover :deep(.sub-icon) { transform: none; }
 .sub-card.is-soon { border-color: color-mix(in srgb, var(--soon-bar) 60%, var(--border)); }
 .sub-card.is-soon:hover { border-color: var(--soon-bar); }
